@@ -1,0 +1,25 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/shell-runtime",
+    "crates/panel",
+    "crates/dock",
+    "crates/test-app",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+
+[workspace.dependencies]
+gtk4 = { version = "0.11", features = ["v4_12"] }
+libadwaita = { version = "0.9", features = ["v1_4"] }
+gtk4-layer-shell = "0.9"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+mavericks-design = { path = "../mavericks-core/crates/mavericks-design" }
+mavericks-motion = { path = "../mavericks-core/crates/mavericks-motion" }
+mavericks-ipc = { path = "../mavericks-core/crates/mavericks-ipc" }
+mavericks-config = { path = "../mavericks-core/crates/mavericks-config" }

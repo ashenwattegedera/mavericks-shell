@@ -1,0 +1,20 @@
+[package]
+name = "shell-runtime"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "mavericks-shell"
+path = "src/main.rs"
+
+[dependencies]
+gtk4.workspace = true
+libadwaita.workspace = true
+gtk4-layer-shell.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+mavericks-design.workspace = true
+mavericks-config.workspace = true
+panel = { path = "../panel" }
+dock = { path = "../dock" }
