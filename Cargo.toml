@@ -7,6 +7,7 @@ members = [
     "crates/desktop",
     "crates/window-tracker",
     "crates/launcher",
+    "crates/control-centre",
     "crates/test-app",
 ]
 
@@ -22,6 +23,7 @@ gtk4-layer-shell = "0.9"
 wayland-client = "0.31"
 wayland-protocols-wlr = { version = "0.3", features = ["client"] }
 libc = "0.2"
+zbus = "5"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
