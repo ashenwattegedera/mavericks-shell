@@ -5,10 +5,57 @@ use gtk4::prelude::*;
 use gtk4_layer_shell::{Edge, Layer, LayerShell};
 use libadwaita as adw;
 use mavericks_design::DesignTokens;
+use mavericks_ipc::compositor::WindowInfo;
 use mavericks_ipc::menu::{FocusedAppMenu, MenuIntegrationType, MenuItem, MenuModel};
 
+/// Controller handle for updating the top panel's focused application state.
+#[derive(Clone)]
+pub struct PanelHandle {
+    window: gtk4::ApplicationWindow,
+    active_app_label: gtk4::Label,
+}
+
+impl PanelHandle {
+    pub fn window(&self) -> &gtk4::ApplicationWindow {
+        &self.window
+    }
+
+    pub fn set_focused_window(&self, focused: Option<&WindowInfo>) {
+        let label = display_name_for_window(focused);
+        if self.active_app_label.text() != label {
+            self.active_app_label.set_text(&label);
+        }
+    }
+}
+
+/// Derives a friendly top-panel application name from the focused [`WindowInfo`].
+pub fn display_name_for_window(focused: Option<&WindowInfo>) -> String {
+    let Some(win) = focused else {
+        return "Mavericks".to_string();
+    };
+    let raw = win.app_id.trim();
+    if raw.is_empty() {
+        let title = win.title.trim();
+        if title.is_empty() {
+            return "Mavericks".to_string();
+        }
+        return title.chars().take(32).collect();
+    }
+
+    let stripped = raw
+        .strip_suffix(".desktop")
+        .or_else(|| raw.strip_suffix(".DESKTOP"))
+        .unwrap_or(raw);
+    let tail = stripped.rsplit('.').next().unwrap_or(stripped);
+    let mut chars = tail.chars();
+    match chars.next() {
+        Some(first) => format!("{}{}", first.to_uppercase(), chars.as_str()),
+        None => "Mavericks".to_string(),
+    }
+}
+
 /// Builds the Mavericks top panel as a Wayland layer-shell surface with positive exclusive zone.
-pub fn build_panel(app: &adw::Application, tokens: &DesignTokens) -> gtk4::ApplicationWindow {
+pub fn build_panel(app: &adw::Application, tokens: &DesignTokens) -> PanelHandle {
     let window = gtk4::ApplicationWindow::builder()
         .application(app)
         .title("Mavericks Panel")
@@ -33,7 +80,7 @@ pub fn build_panel(app: &adw::Application, tokens: &DesignTokens) -> gtk4::Appli
     root.add_css_class("shell-surface");
     root.set_height_request(tokens.panel.height);
 
-    // Start region: System menu + active application placeholder.
+    // Start region: System menu + focused application title.
     let start_box = gtk4::Box::new(gtk4::Orientation::Horizontal, tokens.spacing.small as i32);
     start_box.set_valign(gtk4::Align::Center);
 
@@ -46,9 +93,15 @@ pub fn build_panel(app: &adw::Application, tokens: &DesignTokens) -> gtk4::Appli
     start_box.append(&active_app_label);
     root.set_start_widget(Some(&start_box));
 
-    // End region: system status icons + live clock.
+    // End region: launcher trigger, system status icons, and live clock.
     let end_box = gtk4::Box::new(gtk4::Orientation::Horizontal, tokens.spacing.medium as i32);
     end_box.set_valign(gtk4::Align::Center);
+
+    let search_btn = gtk4::Button::from_icon_name("system-search-symbolic");
+    search_btn.add_css_class("panel-button");
+    search_btn.set_tooltip_text(Some("Search Applications (Alt+Space)"));
+    search_btn.set_action_name(Some("app.toggle-launcher"));
+    end_box.append(&search_btn);
 
     for icon_name in [
         "network-wireless-signal-excellent-symbolic",
@@ -75,7 +128,11 @@ pub fn build_panel(app: &adw::Application, tokens: &DesignTokens) -> gtk4::Appli
 
     root.set_end_widget(Some(&end_box));
     window.set_child(Some(&root));
-    window
+
+    PanelHandle {
+        window,
+        active_app_label,
+    }
 }
 
 fn build_system_menu_button(app: &adw::Application) -> gtk4::MenuButton {
@@ -85,9 +142,19 @@ fn build_system_menu_button(app: &adw::Application) -> gtk4::MenuButton {
     popover_box.set_margin_start(6);
     popover_box.set_margin_end(6);
 
+    let launcher_btn = gtk4::Button::with_label("Search Applications…");
+    launcher_btn.add_css_class("flat");
+    launcher_btn.set_halign(gtk4::Align::Fill);
+    launcher_btn.set_action_name(Some("app.toggle-launcher"));
+
+    let edit_desktop_btn = gtk4::Button::with_label("Toggle Desktop Edit Mode");
+    edit_desktop_btn.add_css_class("flat");
+    edit_desktop_btn.set_halign(gtk4::Align::Fill);
+    edit_desktop_btn.set_action_name(Some("app.toggle-edit-mode"));
+
     let about_btn = gtk4::Button::with_label("About Mavericks");
     about_btn.add_css_class("flat");
-    let info_label = gtk4::Label::new(Some("Mavericks Shell Lab 0.1"));
+    let info_label = gtk4::Label::new(Some("Mavericks Shell 0.2 (Phase 2A)"));
     info_label.set_visible(false);
     info_label.add_css_class("dim-label");
 
@@ -107,6 +174,9 @@ fn build_system_menu_button(app: &adw::Application) -> gtk4::MenuButton {
         }
     });
 
+    popover_box.append(&launcher_btn);
+    popover_box.append(&edit_desktop_btn);
+    popover_box.append(&gtk4::Separator::new(gtk4::Orientation::Horizontal));
     popover_box.append(&about_btn);
     popover_box.append(&info_label);
     popover_box.append(&gtk4::Separator::new(gtk4::Orientation::Horizontal));
@@ -143,4 +213,42 @@ fn current_clock_text() -> String {
         .and_then(|dt| dt.format("%a %b %e  %H:%M:%S").ok())
         .map(|s| s.to_string())
         .unwrap_or_else(|| "--:--:--".to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use mavericks_ipc::compositor::{WindowId, WindowInfo, WindowState, WorkspaceId};
+
+    use super::display_name_for_window;
+
+    #[test]
+    fn formats_friendly_names_for_focused_windows() {
+        assert_eq!(display_name_for_window(None), "Mavericks");
+
+        let win = WindowInfo {
+            id: WindowId(1),
+            app_id: "org.gnome.Nautilus.desktop".to_string(),
+            title: "Home".to_string(),
+            workspace: WorkspaceId(0),
+            state: WindowState::Normal,
+            focused: true,
+        };
+        assert_eq!(display_name_for_window(Some(&win)), "Nautilus");
+
+        let firefox = WindowInfo {
+            app_id: "firefox".to_string(),
+            ..win.clone()
+        };
+        assert_eq!(display_name_for_window(Some(&firefox)), "Firefox");
+
+        let empty_app_id = WindowInfo {
+            app_id: String::new(),
+            title: "Untitled Window".to_string(),
+            ..win
+        };
+        assert_eq!(
+            display_name_for_window(Some(&empty_app_id)),
+            "Untitled Window"
+        );
+    }
 }
