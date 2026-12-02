@@ -8,4 +8,6 @@ license.workspace = true
 gtk4.workspace = true
 libadwaita.workspace = true
 gtk4-layer-shell.workspace = true
+tracing.workspace = true
 mavericks-design.workspace = true
+mavericks-config.workspace = true
