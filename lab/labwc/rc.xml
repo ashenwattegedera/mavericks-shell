@@ -27,5 +27,10 @@
     <keybind key="A-Tab">
       <action name="NextWindow"/>
     </keybind>
+    <keybind key="A-space">
+      <action name="Execute">
+        <command>gapplication action dev.mavericks.Shell toggle-launcher</command>
+      </action>
+    </keybind>
   </keyboard>
 </labwc_config>
