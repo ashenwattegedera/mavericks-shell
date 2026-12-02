@@ -40,12 +40,14 @@ fn main() -> glib::ExitCode {
             );
         }
 
+        let desktop_win = desktop::build_desktop(app, &tokens);
         let panel_win = panel::build_panel(app, &tokens);
         let dock_win = dock::build_dock(app, &tokens, config.animation.reduced_motion);
 
+        desktop_win.present();
         panel_win.present();
         dock_win.present();
-        tracing::info!("mavericks-shell panel and dock presented");
+        tracing::info!("mavericks-shell desktop background, panel, and dock presented");
     });
 
     app.run()
