@@ -6,6 +6,7 @@ use std::collections::HashSet;
 use std::rc::Rc;
 use std::sync::mpsc::Sender;
 
+use gtk4::gdk;
 use gtk4::gio;
 use gtk4::glib;
 use gtk4::prelude::*;
@@ -187,6 +188,7 @@ pub fn build_dock(
     tokens: &DesignTokens,
     config: &MavericksConfig,
     tracker_tx: Sender<TrackerCommand>,
+    monitor: Option<&gdk::Monitor>,
 ) -> DockHandle {
     let window = gtk4::ApplicationWindow::builder()
         .application(app)
@@ -198,6 +200,9 @@ pub fn build_dock(
 
     // Layer-shell initialization MUST happen before presenting the window.
     window.init_layer_shell();
+    if let Some(mon) = monitor {
+        window.set_monitor(Some(mon));
+    }
     window.set_layer(Layer::Top);
     window.set_namespace(Some("mavericks-dock"));
     window.set_anchor(Edge::Bottom, true);

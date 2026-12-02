@@ -1,5 +1,6 @@
 //! Mavericks translucent top panel layer surface.
 
+use gtk4::gdk;
 use gtk4::glib;
 use gtk4::prelude::*;
 use gtk4_layer_shell::{Edge, Layer, LayerShell};
@@ -7,12 +8,17 @@ use libadwaita as adw;
 use mavericks_design::DesignTokens;
 use mavericks_ipc::compositor::WindowInfo;
 use mavericks_ipc::menu::{FocusedAppMenu, MenuIntegrationType, MenuItem, MenuModel};
+use mavericks_ipc::system::SystemStatusSnapshot;
 
-/// Controller handle for updating the top panel's focused application state.
+/// Controller handle for updating the top panel's focused app, system status, and notifications.
 #[derive(Clone)]
 pub struct PanelHandle {
     window: gtk4::ApplicationWindow,
     active_app_label: gtk4::Label,
+    wifi_icon: gtk4::Image,
+    audio_icon: gtk4::Image,
+    battery_icon: gtk4::Image,
+    unread_badge: gtk4::Label,
 }
 
 impl PanelHandle {
@@ -24,6 +30,39 @@ impl PanelHandle {
         let label = display_name_for_window(focused);
         if self.active_app_label.text() != label {
             self.active_app_label.set_text(&label);
+        }
+    }
+
+    pub fn set_system_status(&self, status: &SystemStatusSnapshot) {
+        self.wifi_icon.set_icon_name(Some(if status.wifi_enabled {
+            "network-wireless-signal-excellent-symbolic"
+        } else {
+            "network-wireless-offline-symbolic"
+        }));
+
+        self.audio_icon.set_icon_name(Some(if status.muted {
+            "audio-volume-muted-symbolic"
+        } else if status.volume_percent >= 50 {
+            "audio-volume-high-symbolic"
+        } else {
+            "audio-volume-medium-symbolic"
+        }));
+
+        let battery_name = match status.battery_percent {
+            Some(_) if status.battery_charging => "battery-good-charging-symbolic",
+            Some(pct) if pct <= 20 => "battery-caution-symbolic",
+            Some(_) => "battery-good-symbolic",
+            None => "ac-adapter-symbolic",
+        };
+        self.battery_icon.set_icon_name(Some(battery_name));
+    }
+
+    pub fn set_unread_notifications(&self, count: usize) {
+        if count == 0 {
+            self.unread_badge.set_visible(false);
+        } else {
+            self.unread_badge.set_text(&count.to_string());
+            self.unread_badge.set_visible(true);
         }
     }
 }
@@ -55,7 +94,11 @@ pub fn display_name_for_window(focused: Option<&WindowInfo>) -> String {
 }
 
 /// Builds the Mavericks top panel as a Wayland layer-shell surface with positive exclusive zone.
-pub fn build_panel(app: &adw::Application, tokens: &DesignTokens) -> PanelHandle {
+pub fn build_panel(
+    app: &adw::Application,
+    tokens: &DesignTokens,
+    monitor: Option<&gdk::Monitor>,
+) -> PanelHandle {
     let window = gtk4::ApplicationWindow::builder()
         .application(app)
         .title("Mavericks Panel")
@@ -67,6 +110,9 @@ pub fn build_panel(app: &adw::Application, tokens: &DesignTokens) -> PanelHandle
 
     // Layer-shell initialization MUST happen before presenting the window.
     window.init_layer_shell();
+    if let Some(mon) = monitor {
+        window.set_monitor(Some(mon));
+    }
     window.set_layer(Layer::Top);
     window.set_namespace(Some("mavericks-panel"));
     window.set_anchor(Edge::Top, true);
@@ -93,8 +139,8 @@ pub fn build_panel(app: &adw::Application, tokens: &DesignTokens) -> PanelHandle
     start_box.append(&active_app_label);
     root.set_start_widget(Some(&start_box));
 
-    // End region: launcher trigger, system status icons, and live clock.
-    let end_box = gtk4::Box::new(gtk4::Orientation::Horizontal, tokens.spacing.medium as i32);
+    // End region: launcher trigger, clickable Control Centre, and clickable Clock/Notifications.
+    let end_box = gtk4::Box::new(gtk4::Orientation::Horizontal, tokens.spacing.small as i32);
     end_box.set_valign(gtk4::Align::Center);
 
     let search_btn = gtk4::Button::from_icon_name("system-search-symbolic");
@@ -103,19 +149,44 @@ pub fn build_panel(app: &adw::Application, tokens: &DesignTokens) -> PanelHandle
     search_btn.set_action_name(Some("app.toggle-launcher"));
     end_box.append(&search_btn);
 
-    for icon_name in [
-        "network-wireless-signal-excellent-symbolic",
-        "audio-volume-high-symbolic",
-        "battery-good-symbolic",
-    ] {
-        let icon = gtk4::Image::from_icon_name(icon_name);
-        icon.add_css_class("panel-status");
-        end_box.append(&icon);
-    }
+    let wifi_icon = gtk4::Image::from_icon_name("network-wireless-signal-excellent-symbolic");
+    wifi_icon.add_css_class("panel-status");
+    let audio_icon = gtk4::Image::from_icon_name("audio-volume-high-symbolic");
+    audio_icon.add_css_class("panel-status");
+    let battery_icon = gtk4::Image::from_icon_name("battery-good-symbolic");
+    battery_icon.add_css_class("panel-status");
+
+    let cc_box = gtk4::Box::new(gtk4::Orientation::Horizontal, 4);
+    cc_box.append(&wifi_icon);
+    cc_box.append(&audio_icon);
+    cc_box.append(&battery_icon);
+
+    let cc_btn = gtk4::Button::builder()
+        .child(&cc_box)
+        .tooltip_text("Control Centre")
+        .action_name("app.toggle-control-centre")
+        .css_classes(["panel-button"])
+        .build();
+    end_box.append(&cc_btn);
 
     let clock_label = gtk4::Label::new(Some(&current_clock_text()));
     clock_label.add_css_class("panel-clock");
-    end_box.append(&clock_label);
+
+    let unread_badge = gtk4::Label::new(None);
+    unread_badge.add_css_class("notification-badge");
+    unread_badge.set_visible(false);
+
+    let notif_box = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+    notif_box.append(&clock_label);
+    notif_box.append(&unread_badge);
+
+    let notif_btn = gtk4::Button::builder()
+        .child(&notif_box)
+        .tooltip_text("Notification Centre")
+        .action_name("app.toggle-notifications")
+        .css_classes(["panel-button"])
+        .build();
+    end_box.append(&notif_btn);
 
     let clock_ref = clock_label.downgrade();
     glib::timeout_add_seconds_local(1, move || match clock_ref.upgrade() {
@@ -132,6 +203,10 @@ pub fn build_panel(app: &adw::Application, tokens: &DesignTokens) -> PanelHandle
     PanelHandle {
         window,
         active_app_label,
+        wifi_icon,
+        audio_icon,
+        battery_icon,
+        unread_badge,
     }
 }
 
@@ -147,6 +222,16 @@ fn build_system_menu_button(app: &adw::Application) -> gtk4::MenuButton {
     launcher_btn.set_halign(gtk4::Align::Fill);
     launcher_btn.set_action_name(Some("app.toggle-launcher"));
 
+    let cc_btn = gtk4::Button::with_label("Control Centre");
+    cc_btn.add_css_class("flat");
+    cc_btn.set_halign(gtk4::Align::Fill);
+    cc_btn.set_action_name(Some("app.toggle-control-centre"));
+
+    let notif_btn = gtk4::Button::with_label("Notification Centre");
+    notif_btn.add_css_class("flat");
+    notif_btn.set_halign(gtk4::Align::Fill);
+    notif_btn.set_action_name(Some("app.toggle-notifications"));
+
     let edit_desktop_btn = gtk4::Button::with_label("Toggle Desktop Edit Mode");
     edit_desktop_btn.add_css_class("flat");
     edit_desktop_btn.set_halign(gtk4::Align::Fill);
@@ -154,7 +239,7 @@ fn build_system_menu_button(app: &adw::Application) -> gtk4::MenuButton {
 
     let about_btn = gtk4::Button::with_label("About Mavericks");
     about_btn.add_css_class("flat");
-    let info_label = gtk4::Label::new(Some("Mavericks Shell 0.2 (Phase 2A)"));
+    let info_label = gtk4::Label::new(Some("Mavericks Shell 0.2 (Phase 2B)"));
     info_label.set_visible(false);
     info_label.add_css_class("dim-label");
 
@@ -175,6 +260,8 @@ fn build_system_menu_button(app: &adw::Application) -> gtk4::MenuButton {
     });
 
     popover_box.append(&launcher_btn);
+    popover_box.append(&cc_btn);
+    popover_box.append(&notif_btn);
     popover_box.append(&edit_desktop_btn);
     popover_box.append(&gtk4::Separator::new(gtk4::Orientation::Horizontal));
     popover_box.append(&about_btn);

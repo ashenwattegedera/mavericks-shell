@@ -6,6 +6,7 @@ use std::cell::{Cell, RefCell};
 use std::path::Path;
 use std::rc::Rc;
 
+use gtk4::gdk;
 use gtk4::prelude::*;
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 use libadwaita as adw;
@@ -61,6 +62,7 @@ pub fn build_desktop(
     app: &adw::Application,
     tokens: &DesignTokens,
     config: &DesktopConfig,
+    monitor: Option<&gdk::Monitor>,
 ) -> DesktopHandle {
     let window = gtk4::ApplicationWindow::builder()
         .application(app)
@@ -72,6 +74,9 @@ pub fn build_desktop(
 
     // Layer-shell initialization MUST happen before presenting the window.
     window.init_layer_shell();
+    if let Some(mon) = monitor {
+        window.set_monitor(Some(mon));
+    }
     window.set_layer(Layer::Background);
     window.set_namespace(Some("mavericks-desktop"));
     window.set_anchor(Edge::Top, true);
