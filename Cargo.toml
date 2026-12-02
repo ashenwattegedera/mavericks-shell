@@ -8,6 +8,7 @@ members = [
     "crates/window-tracker",
     "crates/launcher",
     "crates/control-centre",
+    "crates/notifications",
     "crates/test-app",
 ]
 
