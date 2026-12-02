@@ -19,3 +19,5 @@ mavericks-config.workspace = true
 desktop = { path = "../desktop" }
 panel = { path = "../panel" }
 dock = { path = "../dock" }
+launcher = { path = "../launcher" }
+window-tracker = { path = "../window-tracker" }
