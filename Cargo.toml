@@ -6,6 +6,7 @@ members = [
     "crates/dock",
     "crates/desktop",
     "crates/window-tracker",
+    "crates/launcher",
     "crates/test-app",
 ]
 
