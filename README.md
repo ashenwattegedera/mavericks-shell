@@ -6,9 +6,10 @@ GTK4 + libadwaita Wayland desktop shell and nested `labwc` development laborator
 
 ## Crates
 
-- `shell-runtime` (`mavericks-shell`) — Shell coordinator that initializes design CSS, verifies `gtk4-layer-shell` support, and launches the Top Panel and Floating Dock.
+- `shell-runtime` (`mavericks-shell`) — Shell coordinator that initializes design CSS, verifies `gtk4-layer-shell` support, and launches the Desktop Background, Top Panel, and Floating Dock.
+- `desktop` — Full-output `Layer::Background` wallpaper surface underneath the panel and dock (`exclusive_zone = -1`, `KeyboardMode::None`).
 - `panel` — Translucent Top Panel (`zwlr_layer_shell_v1` top-anchored, positive exclusive zone) with System menu, active app title placeholder, status icons, and live clock.
-- `dock` — Floating bottom Dock (`zwlr_layer_shell_v1` bottom-anchored, zero exclusive zone) with starter app icons and frame-clock analytical spring hover magnification.
+- `dock` — Floating bottom Dock (`zwlr_layer_shell_v1` bottom-anchored, zero exclusive zone) with starter app icons and pointer-distance spring neighbor magnification.
 - `test-app` (`mavericks-test-app`) — Floating GTK4/libadwaita test window for verifying stacking, focus, and shell restarts without restarting `labwc`.
 
 ## Nested `labwc` Workflow

@@ -4,6 +4,7 @@ members = [
     "crates/shell-runtime",
     "crates/panel",
     "crates/dock",
+    "crates/desktop",
     "crates/test-app",
 ]
 
